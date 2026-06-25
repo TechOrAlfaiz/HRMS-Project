@@ -52,34 +52,45 @@ const initialState: HrmsState = {
   toasts: [],
 };
 
-export const clockInAsync = createAsyncThunk("hrms/clockInAsync", async (_, { rejectWithValue }) => {
+export const clockInAsync = createAsyncThunk("hrms/clockInAsync", async (_, { getState, rejectWithValue }) => {
   try {
-    const response = await fetchWithAuth(process.env.NEXT_PUBLIC_GRAPHQL_URL!, {
+    const state = getState() as any;
+    const userId = state.auth?.user?.id || "";
+    const userName = state.auth?.user?.name || "";
+    if (!userId) throw new Error("User not logged in");
+    const response = await fetchWithAuth("/graphql", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        query: `mutation { clockIn(request: { requestParam: { userId: "current" } }) { success data { clockIn } } }`
+        query: `mutation ClockIn($userId: String!, $userName: String!) { clockIn(request: { requestParam: { userId: $userId, userName: $userName } }) { success message data { attendanceId clockInTime } } }`,
+        variables: { userId, userName }
       })
     });
     const result = await response.json();
-    if (!result.data?.clockIn?.success) throw new Error("Clock in failed on server");
-    return result.data.clockIn.data.clockIn;
+    if (result.errors) throw new Error(result.errors[0].message);
+    if (!result.data?.clockIn?.success) throw new Error(result.data?.clockIn?.message || "Clock in failed on server");
+    return result.data.clockIn.data.clockInTime;
   } catch (error: any) {
     return rejectWithValue(error.message);
   }
 });
 
-export const clockOutAsync = createAsyncThunk("hrms/clockOutAsync", async (_, { rejectWithValue }) => {
+export const clockOutAsync = createAsyncThunk("hrms/clockOutAsync", async (_, { getState, rejectWithValue }) => {
   try {
-    const response = await fetchWithAuth(process.env.NEXT_PUBLIC_GRAPHQL_URL!, {
+    const state = getState() as any;
+    const userId = state.auth?.user?.id || "";
+    if (!userId) throw new Error("User not logged in");
+    const response = await fetchWithAuth("/graphql", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        query: `mutation { clockOut(request: { requestParam: { userId: "current" } }) { success data { clockOut totalHours } } }`
+        query: `mutation ClockOut($userId: String!) { clockOut(request: { requestParam: { userId: $userId } }) { success message data { attendanceId clockOutTime workingHours } } }`,
+        variables: { userId }
       })
     });
     const result = await response.json();
-    if (!result.data?.clockOut?.success) throw new Error("Clock out failed on server");
+    if (result.errors) throw new Error(result.errors[0].message);
+    if (!result.data?.clockOut?.success) throw new Error(result.data?.clockOut?.message || "Clock out failed on server");
     return result.data.clockOut.data;
   } catch (error: any) {
     return rejectWithValue(error.message);
@@ -89,30 +100,34 @@ export const clockOutAsync = createAsyncThunk("hrms/clockOutAsync", async (_, { 
 export const submitLeaveRequestAsync = createAsyncThunk("hrms/submitLeaveRequestAsync", async (payload: { startDate: string, endDate: string, leaveType: string, reason: string }, { getState, rejectWithValue }) => {
   try {
     const state = getState() as any;
+    const userId = state.auth?.user?.id || "";
     const userName = state.auth?.user?.name || "Employee";
+    if (!userId) throw new Error("User not logged in");
 
-    const response = await fetchWithAuth(process.env.NEXT_PUBLIC_GRAPHQL_URL!, {
+    const response = await fetchWithAuth("/graphql", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        query: `mutation($startDate: DateTime!, $endDate: DateTime!, $leaveType: String!, $userName: String!, $reason: String!) {
-          applyLeave(request: { requestParam: { userId: "current", userName: $userName, startDate: $startDate, endDate: $endDate, leaveType: $leaveType, reason: $reason } }) {
+        query: `mutation ApplyLeave($userId: String!, $userName: String!, $startDate: DateTime!, $endDate: DateTime!, $leaveType: String!, $reason: String!) {
+          applyLeave(request: { requestParam: { userId: $userId, userName: $userName, startDate: $startDate, endDate: $endDate, leaveType: $leaveType, reason: $reason } }) {
             success
+            message
             data { requestId }
           }
         }`,
         variables: {
+          userId,
+          userName,
           startDate: new Date(payload.startDate).toISOString(),
           endDate: new Date(payload.endDate).toISOString(),
           leaveType: payload.leaveType,
-          userName: userName,
           reason: payload.reason,
         }
       })
     });
     const result = await response.json();
     if (result.errors) throw new Error(result.errors[0].message);
-    if (!result.data?.applyLeave?.success) throw new Error("Leave submission failed");
+    if (!result.data?.applyLeave?.success) throw new Error(result.data?.applyLeave?.message || "Leave submission failed");
     return { ...payload, id: result.data.applyLeave.data.requestId, status: "pending" };
   } catch (error: any) {
     return rejectWithValue(error.message);
@@ -121,13 +136,14 @@ export const submitLeaveRequestAsync = createAsyncThunk("hrms/submitLeaveRequest
 
 export const updateLeaveStatusAsync = createAsyncThunk("hrms/updateLeaveStatusAsync", async (payload: { requestId: string, status: string, comment?: string }, { rejectWithValue }) => {
   try {
-    const response = await fetchWithAuth(process.env.NEXT_PUBLIC_GRAPHQL_URL!, {
+    const response = await fetchWithAuth("/graphql", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        query: `mutation($requestId: String!, $status: String!) {
+        query: `mutation UpdateLeaveStatus($requestId: String!, $status: String!) {
           updateLeaveStatus(request: { requestParam: { requestId: $requestId, status: $status } }) {
             success
+            message
             data { requestId }
           }
         }`,
@@ -136,7 +152,7 @@ export const updateLeaveStatusAsync = createAsyncThunk("hrms/updateLeaveStatusAs
     });
     const result = await response.json();
     if (result.errors) throw new Error(result.errors[0].message);
-    if (!result.data?.updateLeaveStatus?.success) throw new Error("Failed to update leave status");
+    if (!result.data?.updateLeaveStatus?.success) throw new Error(result.data?.updateLeaveStatus?.message || "Failed to update leave status");
     return payload;
   } catch (error: any) {
     return rejectWithValue(error.message);
@@ -454,7 +470,7 @@ const hrmsSlice = createSlice({
     });
     builder.addCase(clockOutAsync.fulfilled, (state, action) => {
       state.clockedIn = false;
-      const now = action.payload.clockOut;
+      const now = action.payload.clockOutTime;
       const today = new Date().toISOString().split("T")[0];
       const record = state.attendance.find((a) => a.date === today);
       if (record && state.clockInTime) {
