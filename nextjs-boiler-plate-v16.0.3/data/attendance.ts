@@ -35,11 +35,11 @@ function generateAttendanceRecords(): AttendanceRecord[] {
     date.setDate(date.getDate() - i);
     if (date.getDay() === 0 || date.getDay() === 6) continue; // Skip weekends
 
-    const status = i === 0 ? "Present" : statuses[Math.floor(Math.random() * statuses.length)];
+    const status = i === 0 ? "Present" : statuses[(i * 7) % statuses.length];
     const clockInHour = status === "Late" ? 10 : 9;
-    const clockInMinute = Math.floor(Math.random() * 30);
+    const clockInMinute = (i * 13) % 30;
     const clockOutHour = status === "Half-day" ? 13 : 18;
-    const clockOutMinute = Math.floor(Math.random() * 30);
+    const clockOutMinute = (i * 17) % 30;
     const totalHours = status === "Absent" || status === "On Leave" ? 0 :
       status === "Half-day" ? 4 : clockOutHour - clockInHour + (clockOutMinute - clockInMinute) / 60;
 
