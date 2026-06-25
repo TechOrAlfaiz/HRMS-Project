@@ -45,6 +45,10 @@ namespace HRMS.Core.Postgres.Repositories
                 return await _telemetryService.TrackDatabaseOperationAsync(
                     async () =>
                     {
+                        if (string.IsNullOrEmpty(item.Id))
+                        {
+                            item.Id = GenerateId(item);
+                        }
                         await _dbSet.AddAsync(item);
                         await _context.SaveChangesAsync();
 
@@ -69,6 +73,10 @@ namespace HRMS.Core.Postgres.Repositories
                     }.Concat(sessionContext).ToDictionary(x => x.Key, x => x.Value));
             }
 
+            if (string.IsNullOrEmpty(item.Id))
+            {
+                item.Id = GenerateId(item);
+            }
             await _dbSet.AddAsync(item);
             await _context.SaveChangesAsync();
             return item;
