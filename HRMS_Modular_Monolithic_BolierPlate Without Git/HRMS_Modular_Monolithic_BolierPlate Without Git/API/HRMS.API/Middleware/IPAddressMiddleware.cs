@@ -1,4 +1,4 @@
-﻿using HRMS.Shared.Application.Helper;
+using HRMS.Shared.Application.Helper;
 using HRMS.Shared.Domain.Enum;
 using System.Security.Authentication;
 
@@ -9,16 +9,25 @@ namespace HRMS.API.Middleware
         private readonly IHttpClientFactory _httpClientFactory;
         private readonly List<string> _ipAddresses;
         private readonly RequestDelegate _next;
+        private readonly string _env;
 
         public IPAddressMiddleware(RequestDelegate next, IConfiguration configuration, IHttpClientFactory httpClientFactory)
         {
             _next = next;
             _httpClientFactory = httpClientFactory;
+            _env = configuration.GetSection("Env").Value ?? string.Empty;
             _ipAddresses = configuration.ExtractKey<List<string>>(Key.LocalIpAllowed) ?? new List<string>();
         }
 
         public async Task InvokeAsync(HttpContext context)
         {
+            // Skip IP check entirely in Dev environment
+            if (_env.Equals("Dev", StringComparison.OrdinalIgnoreCase))
+            {
+                await _next.Invoke(context);
+                return;
+            }
+
             if (context.Request.Host.Host.Contains("localhost", StringComparison.OrdinalIgnoreCase))
             {
                 string currentIp;

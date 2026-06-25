@@ -1,7 +1,7 @@
 import type { NextConfig } from "next";
 import path from "path";
 
-const backendUrl = process.env.NEXT_PUBLIC_API_BASE_URL || 'http://127.0.0.1:5058';
+const backendUrl = process.env.NEXT_PUBLIC_API_BASE_URL || 'http://localhost:5056';
 
 const nextConfig: NextConfig = {
   turbopack: {
@@ -11,7 +11,11 @@ const nextConfig: NextConfig = {
     return [
       {
         source: '/api/:path*',
-        destination: `${backendUrl}/api/:path*`, // Proxy to Backend API
+        destination: `${backendUrl}/api/:path*`, // Proxy to Backend REST API
+      },
+      {
+        source: '/auth/:path*',
+        destination: `${backendUrl}/auth/:path*`, // Proxy to Backend Auth REST endpoints
       },
       {
         source: '/graphql',
